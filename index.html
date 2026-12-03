@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#111214">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Malgrund-Projektor</title>
+<style>
+:root{--bg:#111214;--panel:rgba(20,21,24,.88);--ink:#f2f2f0;--dim:#9a9ca2;--acc:#ff6a1a;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none}
+button,input{font:inherit;color:inherit}
+#stage{position:fixed;inset:0;touch-action:none;overflow:hidden;background:#000}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#ov{position:absolute;left:50%;top:50%;max-width:none;pointer-events:none;user-select:none;transform-origin:center;will-change:transform,opacity}
+#ov.bw{filter:grayscale(1) contrast(1.6)}
+#camGate{position:absolute;inset:0;display:grid;place-items:center;padding:90px 20px 40vh;z-index:1;pointer-events:none}
+#camGate.off{display:none}
+.gbox{pointer-events:auto;max-width:360px;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:18px;padding:20px;text-align:center}
+.gt{font-size:20px;font-weight:700;margin-bottom:6px}
+.gbox p{margin:0 0 16px;color:var(--dim);font-size:15px;white-space:pre-line;text-align:left}
+.vh{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
+label.big{cursor:pointer}
+.topbar{position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:12px;display:flex;gap:8px;z-index:2}
+.topbar button,.topbar .tb{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:15px;font-weight:600;cursor:pointer;color:var(--ink)}
+.uihidden .topbar{display:none}
+#lockBadge{position:absolute;top:calc(env(safe-area-inset-top) + 18px);right:12px;padding:6px 10px;border-radius:99px;background:var(--acc);color:#111;font-weight:600;font-size:13px;display:none}
+.locked #lockBadge{display:block}
+#msg{position:fixed;z-index:10;top:calc(env(safe-area-inset-top) + 70px);left:50%;transform:translateX(-50%);background:var(--panel);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:90vw;text-align:center}
+#msg.on{opacity:1}
+/* Startbildschirm */
+#start{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(circle at 50% 40%,#25262b,#0c0c0e 70%);padding:24px;z-index:5}
+#start{overflow-y:auto}
+#start .box{max-width:460px;width:100%;text-align:center}
+#back{margin-left:8px;background:transparent;color:var(--ink);border:1px solid var(--line)}
+#recentH{font-size:13px;color:var(--dim);margin-top:28px;text-align:left}
+.recent{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;margin-top:8px}
+.recent .t{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#222;cursor:pointer}
+.recent img{width:100%;height:100%;object-fit:cover;display:block}
+.recent .x{position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.65);border:0;color:#fff;font-size:16px;line-height:1;cursor:pointer}
+#start h1{font-size:34px;line-height:1.05;margin:0 0 12px;font-weight:700;letter-spacing:-.01em}
+#start p{color:var(--dim);margin:0 0 28px}
+.lens{width:120px;height:120px;margin:0 auto 28px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;position:relative}
+.lens::before{content:"";width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffb27f,var(--acc) 45%,#7a2a00);box-shadow:0 0 40px rgba(255,106,26,.45)}
+.big{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 28px;border-radius:14px;background:var(--acc);color:#111;font-weight:700;border:0;cursor:pointer;font-size:17px}
+.hint{font-size:13px;color:var(--dim);margin-top:18px}
+/* Bedienfeld */
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:10px 14px calc(env(safe-area-inset-bottom) + 10px);z-index:3;transition:transform .25s}
+#panel.hide{transform:translateY(calc(100% - 0px))}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 18px;max-width:1100px;margin:0 auto}
+.row{display:grid;grid-template-columns:78px 1fr 46px;align-items:center;gap:10px;min-height:40px}
+.row label{font-size:13px;color:var(--dim)}
+.row output{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.off{opacity:.4}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:32px;background:transparent}
+input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:rgba(255,255,255,.22)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--ink);margin-top:-9px;border:0}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--ink);border:0}
+.btns{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px auto 0;max-width:1100px}
+.btns button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.06);cursor:pointer;font-size:14px}
+.btns button.on{background:var(--acc);border-color:var(--acc);color:#111;font-weight:600}
+.btns button:disabled{opacity:.35}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#toggle{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);width:48px;height:48px;border-radius:50%;border:1px solid var(--line);background:var(--panel);z-index:4;display:none;cursor:pointer;font-size:20px}
+.uihidden #toggle{display:block}
+@media (orientation:landscape) and (max-height:500px){
+  #panel{left:auto;top:0;width:min(340px,46vw);border-top:0;border-left:1px solid var(--line);overflow-y:auto;padding-top:calc(env(safe-area-inset-top) + 10px)}
+  #panel.hide{transform:translateX(100%)}
+  .rows{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <img id="ov" alt="">
+  <div id="camGate">
+    <div class="gbox">
+      <div class="gt">Kamera</div>
+      <p id="camInfo">Damit das Foto über dem Live-Bild liegt, braucht die App Zugriff auf die Kamera.</p>
+      <button class="big" id="camBtn">Kamera erlauben</button>
+      <button class="big" id="reloadBtn" style="margin-top:10px;background:transparent;color:var(--ink);border:1px solid var(--line)" hidden>Seite neu laden</button>
+    </div>
+  </div>
+  <div id="lockBadge">Gesperrt</div>
+  <div class="topbar">
+    <button id="bBack">‹ Fotos</button>
+    <label for="file" class="tb">Neues Foto</label>
+  </div>
+</div>
+<div id="msg"></div>
+
+<div id="start">
+  <div class="box">
+    <div class="lens"></div>
+    <h1>Malgrund-Projektor</h1>
+    <p>Wähle ein Foto. Es legt sich halbtransparent über das Kamerabild, damit du es auf Leinwand oder Papier übertragen kannst.</p>
+    <label class="big" id="pick" for="file">Aus Fotomediathek wählen</label><button class="big" id="back" hidden>Zur Kamera</button>
+    <div id="status" class="hint" aria-live="polite"></div>
+    <div class="hint">Ein Finger verschiebt, zwei Finger skalieren und drehen.</div>
+    <div id="recentH" hidden>Zuletzt verwendet</div>
+    <div class="recent" id="recent"></div>
+  </div>
+</div>
+
+<div id="panel">
+  <div class="rows">
+    <div class="row"><label for="op">Deckkraft</label><input type="range" id="op" min="0" max="100" value="50"><output id="opV">50 %</output></div>
+    <div class="row"><label for="sc">Größe</label><input type="range" id="sc" min="5" max="400" value="100"><output id="scV">100 %</output></div>
+    <div class="row"><label for="ro">Drehung</label><input type="range" id="ro" min="-180" max="180" value="0"><output id="roV">0°</output></div>
+    <div class="row off" id="focusRow"><label for="fo">Fokus</label><input type="range" id="fo" min="0" max="1" step="0.01" value="0" disabled><output id="foV">auto</output></div>
+    <div class="row off" id="zoomRow"><label for="zo">Kamera-Zoom</label><input type="range" id="zo" min="1" max="1" step="0.1" value="1" disabled><output id="zoV">1×</output></div>
+  </div>
+  <div class="btns">
+    <button id="bAF" disabled>Autofokus</button>
+    <button id="bLock">Sperren</button>
+    <button id="bFlip">Spiegeln</button>
+    <button id="bBW">Kontrast S/W</button>
+    <button id="bReset">Zurücksetzen</button>
+    <button id="bTorch" disabled>Licht</button>
+    <button id="bCam">Kamera wechseln</button>
+    <button id="bHide">Leiste ausblenden</button>
+  </div>
+</div>
+<button id="toggle" aria-label="Leiste einblenden">☰</button>
+
+<input type="file" id="file" accept="image/*" class="vh" tabindex="-1">
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const stage=$('stage'), cam=$('cam'), ov=$('ov'), panel=$('panel');
+const st={x:0,y:0,s:1,r:0,flip:false,op:.5};
+let stream=null, track=null, facing='environment', locked=false, torch=false, wake=null, msgT=0;
+
+function msg(t){const m=$('msg');m.textContent=t;m.classList.add('on');clearTimeout(msgT);msgT=setTimeout(()=>m.classList.remove('on'),2600)}
+
+/* ---------- Overlay ---------- */
+function apply(){
+  ov.style.opacity=st.op;
+  ov.style.transform=`translate(-50%,-50%) translate(${st.x}px,${st.y}px) rotate(${st.r}deg) scale(${st.s}) scaleX(${st.flip?-1:1})`;
+  $('op').value=Math.round(st.op*100); $('opV').textContent=Math.round(st.op*100)+' %';
+  $('sc').value=Math.round(Math.min(400,Math.max(5,st.s*100))); $('scV').textContent=Math.round(st.s*100)+' %';
+  $('ro').value=Math.round(st.r); $('roV').textContent=Math.round(st.r)+'°';
+}
+function fitImage(){
+  if(!ov.naturalWidth) return;
+  const k=Math.min(innerWidth/ov.naturalWidth, innerHeight/ov.naturalHeight)*0.9;
+  ov.style.width=ov.naturalWidth*k+'px'; ov.style.height=ov.naturalHeight*k+'px';
+}
+function reset(){st.x=0;st.y=0;st.s=1;st.r=0;st.flip=false;$('bFlip').classList.remove('on');fitImage();apply()}
+
+/* ---------- Fotos: Mediathek + zuletzt verwendet (IndexedDB) ---------- */
+let db=null, ovUrl=null; const thumbUrls=[];
+function openDB(){return new Promise(res=>{try{const r=indexedDB.open('projektor',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('imgs',{keyPath:'id',autoIncrement:true});
+  r.onsuccess=()=>res(r.result); r.onerror=()=>res(null);}catch(e){res(null)}})}
+const store=m=>db.transaction('imgs',m).objectStore('imgs');
+const rq=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+async function allImgs(){if(!db)return[];try{return (await rq(store('readonly').getAll())).sort((a,b)=>b.t-a.t)}catch(e){return[]}}
+async function saveImg(blob){
+  if(!db) return;
+  try{await rq(store('readwrite').add({blob,t:Date.now()+Math.random()}));
+    for(const o of (await allImgs()).slice(24)) await rq(store('readwrite').delete(o.id));
+  }catch(e){}
+}
+async function renderRecent(){
+  const box=$('recent'); thumbUrls.forEach(u=>URL.revokeObjectURL(u)); thumbUrls.length=0; box.innerHTML='';
+  const all=await allImgs(); $('recentH').hidden=!all.length;
+  for(const o of all){
+    const u=URL.createObjectURL(o.blob); thumbUrls.push(u);
+    const d=document.createElement('div'); d.className='t'; d.tabIndex=0; d.setAttribute('role','button');
+    const im=document.createElement('img'); im.src=u; im.alt='';
+    const x=document.createElement('button'); x.className='x'; x.textContent='×'; x.setAttribute('aria-label','Aus Liste entfernen');
+    x.onclick=async ev=>{ev.stopPropagation();try{await rq(store('readwrite').delete(o.id))}catch(e){};renderRecent()};
+    d.onclick=()=>loadBlob(o.blob); d.onkeydown=ev=>{if(ev.key==='Enter')loadBlob(o.blob)};
+    d.append(im,x); box.append(d);
+  }
+}
+let hasImg=false, lastPick=0;
+function loadBlob(blob){
+  /* sofort in die Kameraansicht wechseln – nicht erst auf das Bild warten */
+  $('start').style.display='none'; $('status').textContent='';
+  if(!stream) startCam();
+  if(ovUrl){URL.revokeObjectURL(ovUrl); ovUrl=null}
+  ov.onload=()=>{hasImg=true; reset()};
+  ov.onerror=()=>{ /* Ersatzweg, falls die Blob-Adresse nicht geht */
+    ov.onerror=()=>msg('Dieses Bild konnte nicht geöffnet werden');
+    const fr=new FileReader(); fr.onload=()=>{ov.src=fr.result}; fr.readAsDataURL(blob);
+  };
+  try{ovUrl=URL.createObjectURL(blob); ov.src=ovUrl}catch(e){ov.onerror()}
+}
+function showLibrary(){$('back').hidden=!hasImg; $('start').style.display=''; renderRecent()}
+
+$('bBack').onclick=showLibrary;
+$('back').onclick=()=>{$('start').style.display='none'};
+function onPick(e){
+  const f=e.target.files && e.target.files[0]; if(!f) return;
+  if(Date.now()-lastPick<600) return; lastPick=Date.now();
+  loadBlob(f);
+  saveImg(f).then(renderRecent);
+  setTimeout(()=>{e.target.value=''},0); /* gleiches Foto später erneut wählbar */
+}
+$('file').addEventListener('change',onPick);
+$('file').addEventListener('input',onPick);
+openDB().then(d=>{db=d; renderRecent()});
+
+$('op').oninput=e=>{st.op=e.target.value/100;apply()};
+$('sc').oninput=e=>{st.s=e.target.value/100;apply()};
+$('ro').oninput=e=>{st.r=+e.target.value;apply()};
+$('bFlip').onclick=e=>{st.flip=!st.flip;e.target.classList.toggle('on',st.flip);apply()};
+$('bBW').onclick=e=>{e.target.classList.toggle('on',ov.classList.toggle('bw'))};
+$('bReset').onclick=reset;
+$('bLock').onclick=e=>{locked=!locked;e.target.classList.toggle('on',locked);e.target.textContent=locked?'Entsperren':'Sperren';document.body.classList.toggle('locked',locked);msg(locked?'Position gesperrt – Gesten sind aus':'Position entsperrt')};
+$('bHide').onclick=()=>{panel.classList.add('hide');document.body.classList.add('uihidden')};
+$('toggle').onclick=()=>{panel.classList.remove('hide');document.body.classList.remove('uihidden')};
+
+/* ---------- Gesten: verschieben, pinch-zoom, drehen ---------- */
+const pts=new Map(); let g=null;
+const dist=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y), ang=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x);
+function begin(){g={x:st.x,y:st.y,s:st.s,r:st.r,p:[...pts.values()].map(q=>({...q}))}}
+stage.addEventListener('pointerdown',e=>{
+  if(locked||!hasImg||e.target.closest('.topbar,.gbox')) return;
+  stage.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); begin();
+});
+stage.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId)||!g) return;
+  pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const p=[...pts.values()], q=g.p;
+  if(p.length===1&&q.length===1){st.x=g.x+p[0].x-q[0].x; st.y=g.y+p[0].y-q[0].y}
+  else if(p.length>=2&&q.length>=2){
+    const d0=dist(q[0],q[1])||1;
+    st.s=Math.min(8,Math.max(.05,g.s*dist(p[0],p[1])/d0));
+    st.r=g.r+(ang(p[0],p[1])-ang(q[0],q[1]))*180/Math.PI;
+    st.r=((st.r+540)%360)-180;
+    st.x=g.x+(p[0].x+p[1].x-q[0].x-q[1].x)/2;
+    st.y=g.y+(p[0].y+p[1].y-q[0].y-q[1].y)/2;
+  }
+  apply();
+});
+const end=e=>{if(pts.delete(e.pointerId)) begin()};
+stage.addEventListener('pointerup',end); stage.addEventListener('pointercancel',end);
+stage.addEventListener('wheel',e=>{if(locked)return;e.preventDefault();st.s=Math.min(8,Math.max(.05,st.s*(e.deltaY<0?1.05:1/1.05)));apply()},{passive:false});
+addEventListener('keydown',e=>{
+  if(locked||e.target.tagName==='INPUT') return;
+  const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+  if(k){const n=e.shiftKey?10:1;st.x+=k[0]*n;st.y+=k[1]*n;apply();e.preventDefault()}
+});
+
+/* ---------- Kamera ---------- */
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+function gate(text,btn){
+  $('camGate').classList.remove('off');
+  if(text) $('camInfo').textContent=text;
+  $('camBtn').textContent=btn||'Kamera erlauben';
+}
+function camHelp(err){
+  const n=err&&err.name;
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||n==='NotSupportedError'||n==='TypeError')
+    return 'Die Kamera ist hier gesperrt, weil die Seite nicht über eine sichere https-Adresse geöffnet ist (oder in einer Vorschau bzw. einer anderen App statt im Browser).\n\nLade die Datei z. B. bei Netlify hoch und öffne die https-Adresse in '+(isIOS?'Safari.':'Chrome.');
+  if(n==='NotAllowedError'||n==='SecurityError')
+    return isIOS
+      ? 'Der Kamerazugriff wurde abgelehnt.\n\nSo erlaubst du ihn: In Safari links in der Adressleiste auf „aA“ (bzw. das Symbol) tippen → Website-Einstellungen → Kamera → Erlauben. Oder: iPhone-Einstellungen → Apps → Safari → Kamera → Fragen.\nDanach unten auf „Erneut versuchen“ tippen.'
+      : 'Der Kamerazugriff wurde abgelehnt.\n\nSo erlaubst du ihn: In Chrome links neben der Adresse auf das Symbol tippen → Berechtigungen → Kamera → Zulassen. Prüfe auch: Android-Einstellungen → Apps → Chrome → Berechtigungen → Kamera.\nDanach auf „Erneut versuchen“ tippen.';
+  if(n==='NotFoundError'||n==='OverconstrainedError') return 'Es wurde keine passende Kamera gefunden.';
+  if(n==='NotReadableError'||n==='AbortError') return 'Die Kamera wird gerade von einer anderen App benutzt. Schließe die andere App und versuche es erneut.';
+  return 'Die Kamera konnte nicht gestartet werden'+(n?' ('+n+')':'')+'.';
+}
+async function getStream(){
+  const tries=[
+    {audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}},
+    {audio:false,video:{facingMode:facing}},
+    {audio:false,video:true}
+  ];
+  let last;
+  for(const c of tries){
+    try{return await navigator.mediaDevices.getUserMedia(c)}
+    catch(e){last=e; if(e.name==='NotAllowedError'||e.name==='SecurityError') break}
+  }
+  throw last;
+}
+let starting=false;
+async function startCam(){
+  if(starting) return;
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){gate(camHelp(),'Erneut versuchen');return}
+  starting=true; $('camBtn').textContent='Warte auf Freigabe …'; $('camBtn').disabled=true;
+  stream?.getTracks().forEach(t=>t.stop()); stream=null;
+  let s=null;
+  try{
+    /* nie endlos warten: nach 12 s abbrechen (iOS antwortet nach geänderten Einstellungen manchmal nicht) */
+    s=await Promise.race([getStream(),new Promise((_,no)=>setTimeout(()=>no({name:'Timeout'}),12000))]);
+  }catch(err){
+    console.warn(err); starting=false; $('camBtn').disabled=false; $('reloadBtn').hidden=false;
+    gate(err&&err.name==='Timeout'
+      ? 'Die Kamera antwortet nicht. Nach dem Ändern der Einstellungen muss die Seite einmal neu geladen werden – tippe auf „Seite neu laden“.'
+      : camHelp(err)+'\n\nWenn du die Einstellung gerade geändert hast: „Seite neu laden“ antippen.','Erneut versuchen');
+    return;
+  }
+  starting=false; $('camBtn').disabled=false; stream=s;
+  $('camGate').classList.add('off'); $('reloadBtn').hidden=true;
+  cam.srcObject=stream; await cam.play().catch(()=>{});
+  track=stream.getVideoTracks()[0]; torch=false; $('bTorch').classList.remove('on');
+  setTimeout(setupCaps,400);
+  keepAwake();
+}
+function setupCaps(){
+  const c=track?.getCapabilities?.()||{}, s=track?.getSettings?.()||{};
+  const fr=$('focusRow'), fo=$('fo');
+  if(c.focusDistance && c.focusDistance.max>c.focusDistance.min){
+    fo.min=c.focusDistance.min; fo.max=c.focusDistance.max; fo.step=c.focusDistance.step||0.01;
+    fo.value=s.focusDistance ?? c.focusDistance.min; fo.disabled=false; fr.classList.remove('off');
+    $('foV').textContent='auto'; $('bAF').disabled=false; $('bAF').classList.add('on');
+  }else{
+    fo.disabled=true; fr.classList.add('off'); $('bAF').disabled=true;
+    $('foV').textContent='–';
+    msg('Manueller Fokus wird von dieser Kamera/diesem Browser nicht unterstützt');
+  }
+  const zr=$('zoomRow'), zo=$('zo');
+  if(c.zoom && c.zoom.max>c.zoom.min){
+    zo.min=c.zoom.min; zo.max=c.zoom.max; zo.step=c.zoom.step||0.1; zo.value=s.zoom||c.zoom.min;
+    zo.disabled=false; zr.classList.remove('off'); $('zoV').textContent=(+zo.value).toFixed(1)+'×';
+  }else{zo.disabled=true; zr.classList.add('off')}
+  $('bTorch').disabled=!c.torch;
+}
+$('fo').oninput=async e=>{
+  const v=+e.target.value;
+  try{await track.applyConstraints({advanced:[{focusMode:'manual',focusDistance:v}]});
+    $('foV').textContent=v.toFixed(2); $('bAF').classList.remove('on');
+  }catch(err){msg('Fokus konnte nicht gesetzt werden')}
+};
+$('bAF').onclick=async()=>{
+  try{await track.applyConstraints({advanced:[{focusMode:'continuous'}]});$('bAF').classList.add('on');$('foV').textContent='auto';msg('Autofokus an')}
+  catch(err){msg('Autofokus nicht verfügbar')}
+};
+$('zo').oninput=async e=>{
+  try{await track.applyConstraints({advanced:[{zoom:+e.target.value}]});$('zoV').textContent=(+e.target.value).toFixed(1)+'×'}catch(err){}
+};
+$('bTorch').onclick=async()=>{
+  try{torch=!torch;await track.applyConstraints({advanced:[{torch}]});$('bTorch').classList.toggle('on',torch)}
+  catch(err){torch=false;msg('Licht nicht verfügbar')}
+};
+$('camBtn').onclick=()=>startCam();
+$('reloadBtn').onclick=()=>location.reload();
+cam.addEventListener('click',()=>cam.play().catch(()=>{}));
+$('bCam').onclick=()=>{facing=facing==='environment'?'user':'environment';startCam()};
+
+/* ---------- Bildschirm wach halten ---------- */
+async function keepAwake(){try{wake=await navigator.wakeLock?.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible') return;
+  if(stream && stream.getVideoTracks()[0]?.readyState==='live') keepAwake();
+  else if(hasImg) startCam(); /* zurück aus den Einstellungen: automatisch neu versuchen */
+});
+
+addEventListener('resize',()=>{fitImage();apply()});
+apply();
+}
+</script>
+</body>
+</html>
