@@ -84,6 +84,12 @@ button:focus-visible,input:focus-visible,label:focus-visible{outline:2px solid v
 /* Bedienfeld */
 #panel{position:fixed;left:0;right:0;bottom:0;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 14px calc(env(safe-area-inset-bottom) + 10px);z-index:3;transition:transform .25s}
 #panel.hide{transform:translateY(100%)}
+.tabs{display:flex;gap:4px;max-width:420px;margin:0 auto 6px;padding:3px;border-radius:12px;background:rgba(255,255,255,.07)}
+.tabs button{flex:1;min-height:38px;border:0;border-radius:9px;background:transparent;color:var(--dim);font-size:14px;font-weight:600;position:relative}
+.tabs button.on{background:var(--ink);color:#14111c}
+.dot{display:none;position:absolute;top:8px;right:10px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.dot.on{display:block}
+.pane[hidden]{display:none}
 .rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:0 18px;max-width:1100px;margin:0 auto}
 .row{display:grid;grid-template-columns:86px 1fr 62px;align-items:center;gap:10px;min-height:38px}
 .row label{font-size:13px;color:var(--dim);white-space:nowrap}
@@ -162,22 +168,37 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 </div>
 
 <div id="panel">
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tAlign" class="on" aria-selected="true" data-tab="align">Ausrichten</button>
+    <button role="tab" id="tGrade" aria-selected="false" data-tab="grade">Colorgrading<i class="dot" id="gradeDot"></i></button>
+  </div>
   <div class="rows">
     <div class="row"><label for="op">Deckkraft</label><input type="range" id="op" min="0" max="100" value="50"><output id="opV">50 %</output></div>
-    <div class="row"><label for="post">Tontrennung</label><input type="range" id="post" min="1" max="8" value="1"><output id="postV">aus</output></div>
-    <div class="row"><label for="ld">Hell<i class="lg" style="background:#ffe600"></i> Dunkel<i class="lg" style="background:#7a00ff"></i></label><input type="range" id="ld" min="0" max="30" value="0"><output id="ldV">aus</output></div>
-    <div class="row"><label for="wc">Warm/Kalt</label><input type="range" id="wc" min="0" max="100" value="0"><output id="wcV">aus</output></div>
-    <div class="row"><label for="edge">Linien</label><input type="range" id="edge" min="0" max="100" value="0"><output id="edgeV">aus</output></div>
-    <div class="row" id="focusRow" hidden><label for="fo">Fokus</label><input type="range" id="fo" min="0" max="1" step="0.01" value="0"><output id="foV">auto</output></div>
   </div>
-  <div class="btns">
-    <button id="bLock">Sperren</button>
-    <button id="bPick">Pipette</button>
-    <button id="bBW">S/W</button>
-    <button id="bFlip">Spiegeln</button>
-    <button id="bReset">Zurücksetzen</button>
-    <button id="bAF" hidden>Autofokus</button>
-    <button id="bTorch" hidden>Licht</button>
+  <div class="pane" id="pAlign">
+    <div class="rows">
+      <div class="row" id="focusRow" hidden><label for="fo">Fokus</label><input type="range" id="fo" min="0" max="1" step="0.01" value="0"><output id="foV">auto</output></div>
+    </div>
+    <div class="btns">
+      <button id="bLock">Sperren</button>
+      <button id="bFlip">Spiegeln</button>
+      <button id="bReset">Zurücksetzen</button>
+      <button id="bAF" hidden>Autofokus</button>
+      <button id="bTorch" hidden>Licht</button>
+    </div>
+  </div>
+  <div class="pane" id="pGrade" hidden>
+    <div class="rows">
+      <div class="row"><label for="post">Tontrennung</label><input type="range" id="post" min="1" max="8" value="1"><output id="postV">aus</output></div>
+      <div class="row"><label for="ld">Hell<i class="lg" style="background:#ffe600"></i> Dunkel<i class="lg" style="background:#7a00ff"></i></label><input type="range" id="ld" min="0" max="10" step="0.1" value="0"><output id="ldV">aus</output></div>
+      <div class="row"><label for="wc">Warm/Kalt</label><input type="range" id="wc" min="0" max="100" value="0"><output id="wcV">aus</output></div>
+      <div class="row"><label for="edge">Linien</label><input type="range" id="edge" min="0" max="100" value="0"><output id="edgeV">aus</output></div>
+    </div>
+    <div class="btns">
+      <button id="bPick">Pipette</button>
+      <button id="bBW">S/W</button>
+      <button id="bFxOff">Effekte aus</button>
+    </div>
   </div>
 </div>
 <button id="menu" aria-label="Leiste ein- oder ausblenden"><i></i></button>
@@ -278,18 +299,27 @@ function apply(){
   $('lockBadge').textContent='Gesperrt'+(vw.s>1.02?' · '+vw.s.toFixed(1)+'×':'');
 }
 const outFmt={
-  op:v=>v+' %', post:v=>v<2?'aus':v+' Stufen', ld:v=>v?v+' %':'aus', wc:v=>v?v+' %':'aus', edge:v=>v?v:'aus'
+  op:v=>v+' %', post:v=>v<2?'aus':v+' Stufen', ld:v=>v?v.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'aus', wc:v=>v?v+' %':'aus', edge:v=>v?v:'aus'
 };
 function syncUI(){
   const vals={op:Math.round(st.op*100),post:fx.post,ld:fx.ld,wc:fx.wc,edge:fx.edge};
   for(const k in vals){$(k).value=vals[k];$(k+'V').textContent=outFmt[k](vals[k])}
   $('bBW').classList.toggle('on',fx.bw); $('bFlip').classList.toggle('on',st.flip);
+  $('gradeDot').classList.toggle('on',fx.post>=2||fx.ld>0||fx.wc>0||fx.edge>0||fx.bw);
 }
+function setTab(t){
+  for(const b of document.querySelectorAll('.tabs button')){const on=b.dataset.tab===t;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)}
+  $('pAlign').hidden=t!=='align'; $('pGrade').hidden=t!=='grade';
+  if(picking) $('pick').style.setProperty('--ph',panel.offsetHeight+'px');
+}
+for(const b of document.querySelectorAll('.tabs button')) b.onclick=()=>setTab(b.dataset.tab);
+$('bFxOff').onclick=()=>{fx={...DEF_FX};syncUI();render();apply();saveSoon()};
 for(const k of ['op','post','ld','wc','edge']){
   $(k).addEventListener('input',e=>{
     const v=+e.target.value;
     if(k==='op') st.op=v/100; else {fx[k]=v; render()}
-    $(k+'V').textContent=outFmt[k](v); apply(); saveSoon();
+    $(k+'V').textContent=outFmt[k](v); if(k!=='op') $('gradeDot').classList.toggle('on',fx.post>=2||fx.ld>0||fx.wc>0||fx.edge>0||fx.bw);
+    apply(); saveSoon();
   });
 }
 $('bBW').onclick=()=>{fx.bw=!fx.bw;syncUI();render();apply();saveSoon()};
@@ -444,7 +474,7 @@ function makeThumb(){return new Promise(ok=>{
   c.toBlob(b=>ok(b),'image/jpeg',.8);
 })}
 function show(){
-  hasImg=true; $('start').style.display='none'; document.body.classList.add('ready');
+  hasImg=true; $('start').style.display='none'; document.body.classList.add('ready'); setTab('align');
   setLock(false); syncUI(); render(); apply();
   if(!stream) startCam();
 }
@@ -468,7 +498,7 @@ async function openProject(meta){
   if(!blob){msg('Das Bild zu diesem Projekt fehlt');return}
   let img; try{img=await loadImg(blob)}catch(e){msg('Bild konnte nicht geladen werden');return}
   setupSource(img); cur=meta; vw={x:0,y:0,s:1};
-  fx={...DEF_FX,...(meta.fx||{})}; st={...DEF_ST,...(meta.st||{})};
+  fx={...DEF_FX,...(meta.fx||{})}; fx.ld=Math.min(10,fx.ld); st={...DEF_ST,...(meta.st||{})};
   if(meta.base&&meta.base.w) base={...meta.base}; else fitBase();
   if(!meta.thumb){meta.thumb=await makeThumb()}
   show(); saveSoon();
